@@ -1,0 +1,23 @@
+services:
+  mcp-server:
+    build: .
+    command: ["python", "-m", "mcp_server", "--transport", "http", "--host", "0.0.0.0", "--port", "8001"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MCP_ALLOWED_HOSTS: "mcp-server:*,localhost:*,127.0.0.1:*"
+    ports:
+      - "8001:8001"
+
+  backend:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MCP_SERVER_URL: "http://mcp-server:8001/mcp"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mcp-server
