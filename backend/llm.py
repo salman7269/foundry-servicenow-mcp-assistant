@@ -113,7 +113,7 @@ class OpenAICompatibleLLM:
         return AssistantTurn(text=message.content or "", tool_calls=calls)
 
 
-# -------------------------------------------------------------------------- Anthropic (Claude)
+# --------------------------------------------------------------------------- Anthropic (Claude)
 
 
 def to_anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -167,7 +167,7 @@ class AnthropicLLM:
         return AssistantTurn(text=text, tool_calls=calls)
 
 
-# -------------------------------------------------------------------------- offline demo model
+# --------------------------------------------------------------------------- offline demo model
 
 
 class MockLLM:
@@ -240,7 +240,7 @@ class MockLLM:
         return json.dumps(data)
 
 
-# -------------------------------------------------------------------------- factory
+# --------------------------------------------------------------------------- factory
 
 
 def build_llm(settings: Settings) -> LLMClient:
