@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IT Service Desk Assistant</title>
+  <style>
+    :root { --bg: #f6f7f9; --panel: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec; --accent: #2457d6; --ok: #127a4a; --bad: #b42318; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+    main { max-width: 760px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding: 24px 16px; }
+    header h1 { font-size: 20px; margin: 0; }
+    header p { margin: 4px 0 16px; color: var(--muted); }
+    #log { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
+    .msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; }
+    .user { align-self: flex-end; background: var(--accent); color: #fff; }
+    .bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+    .tool { align-self: flex-start; font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+    .tool.fail { color: var(--bad); }
+    .approval { align-self: flex-start; background: #fffaeb; border: 1px solid #fedf89; border-radius: 12px; padding: 12px 14px; max-width: 85%; }
+    .approval pre { margin: 6px 0 10px; font-size: 12px; white-space: pre-wrap; }
+    .approval button { margin-right: 8px; }
+    form { display: flex; gap: 8px; position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; }
+    input { flex: 1; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+    button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+    button.secondary { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+    button:disabled { opacity: .5; cursor: default; }
+    .hints { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .hints button { background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: 13px; padding: 6px 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>IT Service Desk Assistant</h1>
+    <p>Ask a how-to question, report a problem, request equipment or check a ticket. Changes in ServiceNow need your approval.</p>
+  </header>
+  <div class="hints" id="hints">
+    <button type="button">How do I connect to the VPN?</button>
+    <button type="button">My laptop screen is flickering and not working properly</button>
+    <button type="button">I need a new laptop</button>
+  </div>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="input" autocomplete="off" placeholder="Type your message" maxlength="4000" required>
+    <button id="send">Send</button>
+  </form>
+</main>
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("form");
+  const input = document.getElementById("input");
+  const send = document.getElementById("send");
+  let sessionId = null;
+  let waitingForApproval = false;
+
+  function add(cls, text) {
+    const el = document.createElement("div");
+    el.className = cls;
+    el.textContent = text;
+    log.appendChild(el);
+    el.scrollIntoView({ behavior: "smooth", block: "end" });
+    return el;
+  }
+
+  function busy(on) {
+    send.disabled = on || waitingForApproval;
+    input.disabled = on || waitingForApproval;
+  }
+
+  function render(data) {
+    sessionId = data.session_id;
+    for (const ev of data.tool_events) {
+      add("tool" + (ev.ok ? "" : " fail"), (ev.ok ? "Called " : "Failed ") + ev.name);
+    }
+    if (data.reply) add("msg bot", data.reply);
+    waitingForApproval = data.pending_actions.length > 0;
+    if (waitingForApproval) showApproval(data.pending_actions);
+  }
+
+  function showApproval(actions) {
+    const box = document.createElement("div");
+    box.className = "approval";
+    const title = document.createElement("strong");
+    title.textContent = "Approve this change in ServiceNow?";
+    box.appendChild(title);
+    for (const a of actions) {
+      const pre = document.createElement("pre");
+      pre.textContent = a.name + "\n" + JSON.stringify(a.arguments, null, 2);
+      box.appendChild(pre);
+    }
+    const yes = document.createElement("button");
+    yes.textContent = "Approve";
+    const no = document.createElement("button");
+    no.textContent = "Decline";
+    no.className = "secondary";
+    yes.onclick = () => decide(true, box);
+    no.onclick = () => decide(false, box);
+    box.append(yes, no);
+    log.appendChild(box);
+    box.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  async function post(url, body) {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Request failed");
+    return data;
+  }
+
+  async function decide(approved, box) {
+    box.querySelectorAll("button").forEach(b => b.disabled = true);
+    add("tool", approved ? "Approved" : "Declined");
+    busy(true);
+    try {
+      waitingForApproval = false;
+      render(await post("/api/approve", { session_id: sessionId, approved }));
+    } catch (e) {
+      add("msg bot", "Error: " + e.message);
+    } finally {
+      busy(false);
+      input.focus();
+    }
+  }
+
+  async function sendMessage(text) {
+    add("msg user", text);
+    busy(true);
+    try {
+      render(await post("/api/chat", { session_id: sessionId, message: text }));
+    } catch (e) {
+      add("msg bot", "Error: " + e.message);
+    } finally {
+      busy(false);
+      if (!waitingForApproval) input.focus();
+    }
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    sendMessage(text);
+  });
+
+  document.getElementById("hints").addEventListener("click", e => {
+    if (e.target.tagName === "BUTTON" && !waitingForApproval) sendMessage(e.target.textContent);
+  });
+</script>
+</body>
+</html>
