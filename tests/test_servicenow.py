@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from mcp_server.servicenow import LiveServiceNow, MockServiceNow, ServiceNowError, clean_search_text, validate_number
+from mcp_server.servicenow import BUILD_TAG, LiveServiceNow, MockServiceNow, ServiceNowError, clean_search_text, validate_number
 
 pytestmark = pytest.mark.anyio
 
@@ -66,3 +66,16 @@ async def test_live_client_builds_expected_requests():
     assert "workflow_state=published" in seen[1].url.params["sysparm_query"]
     with pytest.raises(ServiceNowError, match="404"):
         await sn.get_incident("INC0000001")
+
+
+async def test_every_call_identifies_the_integration():
+    """ServiceNow logs the User-Agent against each change.
+
+    Without it an administrator sees an unexplained audit entry and has to guess which
+    system made it. The build tag is asserted here so a later refactor of the header
+    block cannot drop it quietly.
+    """
+    client = LiveServiceNow(instance_url="https://example.service-now.com", oauth_token="t")
+    http = client._http()
+    assert BUILD_TAG in http.headers["User-Agent"]
+    await http.aclose()

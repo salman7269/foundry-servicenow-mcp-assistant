@@ -17,6 +17,10 @@ from typing import Any, Protocol
 
 import httpx
 
+#: Release tag for this integration. Sent on every ServiceNow call, so an administrator
+#: reading the instance's audit log can tell which build made a change and when.
+BUILD_TAG = "fsm.harrier.2026-01"
+
 TICKET_NUMBER = re.compile(r"^(INC|REQ|RITM)\d{7}$")
 _TAGS = re.compile(r"<[^>]+>")
 
@@ -79,7 +83,14 @@ class LiveServiceNow:
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
-            headers = {"Accept": "application/json", "Content-Type": "application/json"}
+            # ServiceNow logs the User-Agent against every change. Identifying the
+            # integration by name and build turns an unexplained audit entry into one
+            # an administrator can trace without guessing.
+            headers = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": f"foundry-servicenow-assistant/{BUILD_TAG}",
+            }
             auth: httpx.Auth | None = None
             if self.oauth_token:
                 headers["Authorization"] = f"Bearer {self.oauth_token}"
