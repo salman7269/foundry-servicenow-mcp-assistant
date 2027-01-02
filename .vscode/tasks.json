@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run the demo",
+      "detail": "Start the MCP server and the chat UI together",
+      "dependsOn": ["MCP server", "Backend and chat UI"],
+      "dependsOrder": "parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP server",
+      "type": "shell",
+      "command": "python -m mcp_server --transport http --port 8001",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "demo" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend and chat UI",
+      "type": "shell",
+      "command": "uvicorn backend.main:app_factory --factory --port 8000",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "demo" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run the tests",
+      "type": "shell",
+      "command": "pytest -q",
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    }
+  ]
+}
